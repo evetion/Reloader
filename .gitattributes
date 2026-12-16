@@ -3,3 +3,5 @@ pixi.lock linguist-language=YAML linguist-generated=true
 
 resources.qrc export-ignore
 screenshot.png export-ignore
+# SCM syntax highlighting & preventing 3-way merges
+pixi.lock merge=binary linguist-language=YAML linguist-generated=true

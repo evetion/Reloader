@@ -10,7 +10,7 @@
         git sha              : $Format:%H$
         copyright            : (C) 2023 by Maarten Pronk
         email                : git@evetion.nl
-        version              : 0.2.1
+        version              : 0.2.3
  ***************************************************************************/
 
 /***************************************************************************
@@ -64,13 +64,13 @@ from qgis.core import (
     QgsLayerTreeGroup,
     QgsLayerTreeLayer,
     QgsMessageLog,
-    QgsVectorLayer,
     QgsProject,
     QgsProviderRegistry,
+    QgsVectorLayer,
 )
 from qgis.PyQt.QtCore import (
-    QDir,
     QCoreApplication,
+    QDir,
     QFileSystemWatcher,
 )
 from qgis.PyQt.QtGui import QIcon
@@ -270,11 +270,30 @@ class Reloader:
             QMessageBox.warning(mw, "Reloader", "No selected layer(s).")
             return 1
         else:
-            for layer in layers:
-                layer.setDataSource(layer.source(), layer.name(), layer.providerType())
-                if isinstance(layer, QgsVectorLayer):
-                    layer.updateFields()
-                layer.triggerRepaint()
+            # Some providers (e.g. WFS) run an event loop while they are created.
+            # By then QGIS has already deleted the old provider of a vector layer,
+            # so a canvas redraw in that loop crashes QGIS. Stop and freeze all
+            # canvases until the layers are reopened.
+            # https://github.com/evetion/Reloader/issues/18
+            canvases = self.iface.mapCanvases()
+            frozen = [canvas for canvas in canvases if not canvas.isFrozen()]
+            for canvas in canvases:
+                canvas.stopRendering()  # also cancels pending preview jobs
+            for canvas in frozen:
+                canvas.freeze(True)  # refresh() does nothing while frozen
+            try:
+                for layer in layers:
+                    layer.setDataSource(
+                        layer.source(), layer.name(), layer.providerType()
+                    )
+                    if isinstance(layer, QgsVectorLayer):
+                        layer.updateFields()
+                    layer.triggerRepaint()
+            finally:
+                for canvas in frozen:
+                    canvas.freeze(False)
+                for canvas in canvases:
+                    canvas.refresh()
 
     def watch(self):
         """Start watching selected layer(s) for changes."""
