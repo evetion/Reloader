@@ -165,3 +165,6 @@ zip_build/
 *.egg-info
 resources.py
 
+# pixi environments
+.pixi/*
+!.pixi/config.toml
